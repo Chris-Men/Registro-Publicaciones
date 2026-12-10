@@ -210,7 +210,7 @@ $('clr').onclick=function(){$('d1').value='';$('d2').value='';$('fa').value='';$
 $('f-fecha').value=today();
 
 /* ---------- descargas ---------- */
-var NOM={pdf:'PDF',doc:'Documento Word',png:'Imagen del dashboard',csv:'Archivo CSV'};
+var NOM={pdf:'PDF',doc:'Documento Word',docx:'Documento Word',png:'Imagen del dashboard',csv:'Archivo CSV'};
 function gen(t){if(LD)LD.close();LD=toast(t,'load',null,'Preparando descarga')}
 async function save(name,blob){
   var ext=(name.split('.').pop()||'').toLowerCase(),what=NOM[ext]||'Archivo';
@@ -238,24 +238,77 @@ $('dl-csv').onclick=function(){
 $('dl-reg').onclick=async function(){
   var list=filtered();if(!list.length)return noData();
   var f=await chooseFormat([{t:'Documento (Word)',c:'p',v:'doc'},{t:'PDF',c:'o',v:'pdf'}]);
-  if(f==='doc'){gen('Armando el documento de Word…');setTimeout(function(){try{docWord(list)}catch(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el Word')}},80)}
+  if(f==='doc'){gen('Armando el documento de Word…');setTimeout(function(){Promise.resolve().then(function(){return docWord(list)}).catch(function(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el Word')})},80)}
   else if(f==='pdf'){gen('Generando el PDF del registro…');setTimeout(function(){try{pdfReg(list)}catch(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el PDF')}},80)}
 };
 
-function docWord(list){
+function b64(str){var by=new TextEncoder().encode(str),bin='',k=0x8000;for(var i=0;i<by.length;i+=k)bin+=String.fromCharCode.apply(null,by.subarray(i,i+k));return btoa(bin)}
+function wr76(x){return x.replace(/(.{1,76})/g,'$1\r\n')}
+function mhtml(html){
+  var B='----=_NextPart_ULS_'+Date.now();
+  function part(type,loc,data){return['--'+B,'Content-Type: '+type,'Content-Transfer-Encoding: base64','Content-Location: '+loc,'',wr76(data)].join('\r\n')}
+  return['MIME-Version: 1.0','Content-Type: multipart/related; type="text/html"; boundary="'+B+'"','',
+    part('text/html; charset="utf-8"','file:///C:/registro.htm',b64(html)),
+    part('image/png','file:///C:/logo.png',LOGO.split(',')[1]),
+    part('image/png','file:///C:/barra.png',STRIPE.split(',')[1]),
+    '--'+B+'--',''].join('\r\n');
+}
+function docWordHtml(list){
   var s=stats(list),tot=list.length;
   var TS='style="background:#202e7d;color:#ffffff;padding:5pt;border:1px solid #999999;text-align:left;font-size:10pt"',DS='border:1px solid #bbbbbb;padding:5pt;vertical-align:top;font-size:10pt;';
   var th=function(t,w){return'<th width="'+w+'%" '+TS+'>'+t+'</th>'};
   var td=function(t,w,x){return'<td width="'+w+'%" valign="top" style="'+DS+(x||'')+'">'+t+'</td>'};
   var tb='<table width="100%" border="0" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse;table-layout:fixed;mso-table-layout-alt:fixed">';
   var BR='word-wrap:break-word;word-break:break-all;';
-  var h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Registro de publicaciones</title><style>@page Section1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:40pt 42pt 40pt 42pt}div.Section1{page:Section1}body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#0f1538}h1{color:#202e7d;font-size:20pt;margin:0}h2{color:#202e7d;font-size:14pt;border-bottom:2px solid #ff9100;padding-bottom:3px;margin-top:20pt}p{margin:4pt 0}tr{page-break-inside:avoid}</style></head><body><div class="Section1">';
-  h+='<h1>Registro de publicaciones</h1><p><b>Dirección de Comunicaciones · Universidad Luterana Salvadoreña</b></p><p>Generado el '+fmt(today())+'</p><p>'+esc(filterText())+'</p>';
+  var h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Registro de publicaciones</title><style>@page Section1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:40pt 42pt 40pt 42pt}div.Section1{page:Section1}body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#0f1538}h1{color:#202e7d;font-size:20pt;margin:0}h2{color:#202e7d;font-size:14pt;border-bottom:2px solid #ff9100;padding-bottom:3px;margin-top:20pt}p{margin:4pt 0}tr{page-break-inside:avoid}</style><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--></head><body><div class="Section1"><img src="file:///C:/barra.png" width="758" height="13" alt=""><table width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse"><tr><td width="24%" valign="middle"><img src="file:///C:/logo.png" width="170" height="72" alt="Universidad Luterana Salvadoreña"></td><td valign="middle">';
+  h+='<h1>Registro de publicaciones</h1><p><b>Dirección de Comunicaciones · Universidad Luterana Salvadoreña</b></p><p>Generado el '+fmt(today())+'</p><p>'+esc(filterText())+'</p></td></tr></table>';
   h+='<h2>Resumen</h2><ul><li>Total de publicaciones: <b>'+tot+'</b></li><li>Carreras o áreas con publicaciones: <b>'+s.byA.length+'</b></li><li>Con más publicaciones: <b>'+esc(s.topA)+'</b></li><li>Mes más activo: <b>'+esc(s.topM)+'</b></li></ul>';
   h+='<h2>Publicaciones por carrera o área</h2>'+tb+'<tr>'+th('Carrera o área',60)+th('Publicaciones',20)+th('Porcentaje',20)+'</tr>'+s.byA.map(function(a){return'<tr>'+td(esc(a[0]),60)+td(a[1],20)+td((a[1]/tot*100).toFixed(1)+'%',20)+'</tr>'}).join('')+'</table>';
   h+='<h2>Detalle del registro</h2>'+tb+'<tr>'+th('N.º',5)+th('Fecha',10)+th('Carrera o área',20)+th('Descripción',35)+th('Link',30)+'</tr>'+list.map(function(r,i){var u=safeUrl(r.link);return'<tr>'+td(i+1,5)+td(fmt(r.fecha),10)+td(esc(r.area),20)+td(esc(r.desc),35)+td(u?'<a href="'+esc(u)+'">'+esc(r.link)+'</a>':esc(r.link),30,BR+'font-size:9pt;')+'</tr>'}).join('')+'</table>';
   h+='<h2>Cómo interpretar este documento</h2><ul>'+HOW.map(function(t){var k=t.indexOf(':');return'<li><b>'+esc(t.slice(0,k+1))+'</b>'+esc(t.slice(k+1))+'</li>'}).join('')+'</ul></div></body></html>';
-  save('registro-publicaciones-uls-'+today()+'.doc',new Blob(['\uFEFF'+h],{type:'application/msword'}));
+  save('registro-publicaciones-uls-'+today()+'.doc',new Blob([mhtml(h)],{type:'application/msword'}));
+}
+
+function X(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function wRun(t,o){o=o||{};return'<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>'+(o.b?'<w:b/>':'')+(o.c?'<w:color w:val="'+o.c+'"/>':'')+(o.u?'<w:u w:val="single"/>':'')+'<w:sz w:val="'+Math.round((o.sz||11)*2)+'"/></w:rPr><w:t xml:space="preserve">'+X(t)+'</w:t></w:r>'}
+function wPara(runs,o){o=o||{};return'<w:p><w:pPr>'+(o.keep?'<w:keepNext/>':'')+(o.bdr?'<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="2" w:color="FF9100"/></w:pBdr>':'')+'<w:spacing w:before="'+(o.before||0)+'" w:after="'+(o.after==null?80:o.after)+'"/></w:pPr>'+runs+'</w:p>'}
+function wImg(rid,id,cx,cy){return'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="img'+id+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+id+'" name="img'+id+'.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'}
+function wCell(w,inner,fill){return'<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+(fill&&fill!=='none'?'<w:shd w:val="clear" w:color="auto" w:fill="'+fill+'"/>':'')+'<w:vAlign w:val="'+(fill==='none'?'center':'top')+'"/></w:tcPr>'+inner+'</w:tc>'}
+function wTable(widths,rows,plain){
+  var tot=widths.reduce(function(a,b){return a+b},0),bd=plain?'<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>':'<w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(function(k){return'<w:'+k+' w:val="single" w:sz="4" w:space="0" w:color="BBBBBB"/>'}).join('')+'</w:tblBorders>';
+  return'<w:tbl><w:tblPr><w:tblW w:w="'+tot+'" w:type="dxa"/>'+bd+'<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'+widths.map(function(w){return'<w:gridCol w:w="'+w+'"/>'}).join('')+'</w:tblGrid>'+rows.join('')+'</w:tbl>';
+}
+function wRow(cells,head){return'<w:tr><w:trPr><w:cantSplit/>'+(head?'<w:tblHeader/>':'')+'</w:trPr>'+cells.join('')+'</w:tr>'}
+function docWord(list){
+  if(!window.JSZip)return docWordHtml(list);
+  var s=stats(list),tot=list.length,rels=[],NV='202E7D';
+  var H=function(t){return wPara(wRun(t,{b:1,c:NV,sz:14}),{bdr:1,before:280,after:120,keep:1})};
+  var th=function(w,t){return wCell(w,wPara(wRun(t,{b:1,c:'FFFFFF',sz:10}),{after:0}),NV)};
+  var td=function(w,t){return wCell(w,wPara(wRun(t,{sz:10}),{after:0}))};
+  var link=function(w,u){var safe=safeUrl(u),run;
+    if(safe){rels.push(safe);run='<w:hyperlink r:id="rIdL'+rels.length+'">'+wRun(u,{c:'1F4FBF',u:1,sz:9})+'</w:hyperlink>'}else run=wRun(u,{sz:9});
+    return wCell(w,wPara(run,{after:0}))};
+  var b='<w:p><w:pPr><w:spacing w:before="0" w:after="120"/></w:pPr>'+wImg('rIdBar',2,9612630,160020)+'</w:p>';
+  b+=wTable([3800,11338],[wRow([wCell(3800,wPara(wImg('rIdLogo',1,2032000,855000),{after:0}),'none'),
+    wCell(11338,wPara(wRun('Registro de publicaciones',{b:1,c:NV,sz:22}),{after:20})+wPara(wRun('Dirección de Comunicaciones · Universidad Luterana Salvadoreña',{b:1,sz:11}),{after:20})+wPara(wRun('Generado el '+fmt(today()),{sz:10,c:'5D6480'}),{after:20})+wPara(wRun(filterText(),{sz:10,c:'5D6480'}),{after:0}),'none')])],true);
+  b+=H('Resumen');
+  ['Total de publicaciones: '+tot,'Carreras o áreas con publicaciones: '+s.byA.length,'Con más publicaciones: '+s.topA,'Mes más activo: '+s.topM].forEach(function(t){b+=wPara(wRun('•  '+t,{sz:11}),{after:40})});
+  b+=H('Publicaciones por carrera o área');
+  b+=wTable([9138,3000,3000],[wRow([th(9138,'Carrera o área'),th(3000,'Publicaciones'),th(3000,'Porcentaje')],1)].concat(s.byA.map(function(a){return wRow([td(9138,a[0]),td(3000,String(a[1])),td(3000,(a[1]/tot*100).toFixed(1)+'%')])})));
+  b+=H('Detalle del registro');
+  b+=wTable([700,1400,3000,5538,4500],[wRow([th(700,'N.º'),th(1400,'Fecha'),th(3000,'Carrera o área'),th(5538,'Descripción'),th(4500,'Link')],1)].concat(list.map(function(r,i){return wRow([td(700,String(i+1)),td(1400,fmt(r.fecha)),td(3000,r.area),td(5538,r.desc),link(4500,r.link)])})));
+  b+=H('Cómo interpretar este documento');
+  HOW.forEach(function(t){var k=t.indexOf(':');b+=wPara(wRun('•  '+t.slice(0,k+1),{b:1,sz:11})+wRun(t.slice(k+1),{sz:11}),{after:50})});
+  var NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  var doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document '+NS+'><w:body>'+b+'<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="850" w:bottom="720" w:left="850" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  var R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  var drels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdLogo" Type="'+R+'/image" Target="media/logo.png"/><Relationship Id="rIdBar" Type="'+R+'/image" Target="media/barra.png"/>'+rels.map(function(u,i){return'<Relationship Id="rIdL'+(i+1)+'" Type="'+R+'/hyperlink" Target="'+X(u)+'" TargetMode="External"/>'}).join('')+'</Relationships>';
+  var z=new JSZip();
+  z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file('word/document.xml',doc);z.file('word/_rels/document.xml.rels',drels);
+  z.file('word/media/logo.png',LOGO.split(',')[1],{base64:true});z.file('word/media/barra.png',STRIPE.split(',')[1],{base64:true});
+  return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}).then(function(bl){save('registro-publicaciones-uls-'+today()+'.docx',bl)});
 }
 
 /*PDF*/
@@ -296,7 +349,9 @@ async function dashCanvas(list){
   var s=stats(list),lg=await loadImg(LOGO),sp=await loadImg(STRIPE);
   var W=1200,P=48,F='system-ui,-apple-system,"Segoe UI",Arial,sans-serif';
   var H=150+120+70+s.byA.length*34+70+s.byM.length*34+230;
-  var cv=document.createElement('canvas');cv.width=W;cv.height=H;var c=cv.getContext('2d');
+  var sc=Math.min(3,Math.sqrt(15e6/(W*H)));
+  var cv=document.createElement('canvas');cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);var c=cv.getContext('2d');
+  c.scale(sc,sc);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
   c.fillStyle='#fff';c.fillRect(0,0,W,H);c.drawImage(sp,0,0,W,10);
   var lh=80,lw=lg.width/lg.height*lh;c.drawImage(lg,P,30,lw,lh);
   c.fillStyle='#202e7d';c.font='bold 30px '+F;c.fillText('Dashboard de publicaciones',P+lw+30,62);
@@ -330,9 +385,9 @@ $('dl-dash').onclick=async function(){
   try{
     var cv=await dashCanvas(list),name='dashboard-publicaciones-uls-'+today();
     if(f==='png'){cv.toBlob(function(b){if(b)save(name+'.png',b);else toast('No se pudo generar la imagen.','err')},'image/png');return}
-    var J=pdfLib();if(!J)return;var h=cv.height/2;
+    var J=pdfLib();if(!J)return;var h=600*cv.height/cv.width;
     var d=new J.jsPDF({unit:'pt',format:[600,h],orientation:h>600?'portrait':'landscape'});
-    d.addImage(cv.toDataURL('image/png'),'PNG',0,0,600,h);save(name+'.pdf',d.output('blob'));
+    d.addImage(cv.toDataURL('image/png'),'PNG',0,0,600,h,undefined,'FAST');save(name+'.pdf',d.output('blob'));
   }catch(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el dashboard')}
 };
 render();if(ONLINE){askKey().then(function(){showLd();return refresh()}).then(hideLd).catch(function(e){hideLd();toast(e.message,'warn',null,'Se necesita la clave')})}
