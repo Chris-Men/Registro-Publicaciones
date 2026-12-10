@@ -101,7 +101,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp
 function safeUrl(u){return /^https?:\/\//i.test(u)?u:null}
 function fmt(d){var p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function mesLbl(k){return MES[+k.slice(5)-1]+' '+k.slice(0,4)}
-function today(){return new Date().toISOString().slice(0,10)}
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function newId(){return'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function extras(){return Array.from(new Set(rows.map(function(r){return r.area}))).filter(function(a){return CARRERAS.indexOf(a)<0}).sort()}
 function areaOpts(){
@@ -207,7 +207,9 @@ function delRow(r){
 ['d1','d2','fa'].forEach(function(i){$(i).onchange=render});
 $('q').oninput=render;
 $('clr').onclick=function(){$('d1').value='';$('d2').value='';$('fa').value='';$('q').value='';render();toast('Ahora ves todas las publicaciones.','info',null,'Filtros limpiados')};
-$('f-fecha').value=today();
+var autoDate=today();$('f-fecha').value=autoDate;
+function syncDate(){var t=today();if(t!==autoDate){if(!$('f-fecha').value||$('f-fecha').value===autoDate)$('f-fecha').value=t;autoDate=t}}
+setInterval(syncDate,20000);document.addEventListener('visibilitychange',syncDate);window.addEventListener('focus',syncDate);
 
 /* ---------- descargas ---------- */
 var NOM={pdf:'PDF',doc:'Documento Word',docx:'Documento Word',png:'Imagen del dashboard',csv:'Archivo CSV'};
