@@ -5,7 +5,7 @@ var CARRERAS=['Licenciatura en Idioma Inglés','Licenciatura en Psicología','Li
 var PAL=['#202e7d','#ff9100','#6f8023','#fdc735'];
 var MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 var LOGO=$('lg').src,STRIPE=$('sp').src;
-var rows=[],coll=null,LS='uls_pubs_v1',TH='uls_theme';
+var loading=false,LD=null,nb=0,t0=0,rows=[],coll=null,LS='uls_pubs_v1',TH='uls_theme';
 
 /* ---------- tema ---------- */
 function setTheme(t){document.documentElement.setAttribute('data-theme',t);$('th').textContent=t==='dark'?'Modo claro':'Modo oscuro';try{localStorage.setItem(TH,t)}catch(e){}}
@@ -14,13 +14,28 @@ setTheme(t0==='dark'?'dark':'light');
 $('th').onclick=function(){setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark')};
 
 /* ---------- alertas y diálogos ---------- */
-function toast(msg,type,act){
-  var t=document.createElement('div');t.className='toast '+(type||'info');
-  var s=document.createElement('span');s.textContent=msg;t.appendChild(s);
-  var rm=function(){if(t.parentNode)t.parentNode.removeChild(t)};
-  if(act){var b=document.createElement('button');b.textContent=act.t;b.onclick=function(){rm();act.fn()};t.appendChild(b)}
-  $('toasts').appendChild(t);setTimeout(rm,act?7000:3800);
+var TI={ok:'✓',err:'!',warn:'!',info:'i',load:''};
+var TT={ok:'¡Listo!',err:'Ocurrió un problema',warn:'Revisa esto',info:'Aviso',load:'Un momento…'};
+function toast(msg,type,act,title){
+  var t=document.createElement('div'),ic=document.createElement('div'),bd=document.createElement('div'),h=document.createElement('b'),p=document.createElement('span'),x=document.createElement('button'),bar=document.createElement('i'),timer;
+  ic.className='ti';bd.className='tb';x.className='tx';x.textContent='×';x.setAttribute('aria-label','Cerrar');bar.className='tp';
+  bd.appendChild(h);bd.appendChild(p);t.appendChild(ic);t.appendChild(bd);
+  if(act){var ab=document.createElement('button');ab.className='ta';ab.textContent=act.t;ab.onclick=function(){rm();act.fn()};t.appendChild(ab)}
+  t.appendChild(x);t.appendChild(bar);
+  function rm(){clearTimeout(timer);t.classList.add('out');setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t)},260)}
+  function set(m,ty,ti){
+    ty=ty||'info';t.className='toast '+ty;t.setAttribute('role',ty==='err'?'alert':'status');
+    ic.textContent=TI[ty];h.textContent=ti||TT[ty];p.textContent=m||'';
+    var d=ty==='err'||ty==='warn'?6.5:act?8:4.5;bar.style.setProperty('--d',d+'s');
+    bar.style.animation='none';void bar.offsetWidth;bar.style.animation='';
+    clearTimeout(timer);if(ty!=='load')timer=setTimeout(rm,d*1000);
+  }
+  x.onclick=rm;set(msg,type,title);$('toasts').appendChild(t);
+  return{update:set,close:rm};
 }
+function busy(d){nb+=d;$('sync').classList.toggle('on',nb>0)}
+function showLd(){t0=Date.now();$('ldimg').src=LOGO;$('ld').classList.remove('out');$('ld').hidden=false}
+function hideLd(){var el=$('ld');if(el.hidden)return;setTimeout(function(){el.classList.add('out');setTimeout(function(){el.hidden=true;el.classList.remove('out')},360)},Math.max(0,1000-(Date.now()-t0)))}
 function modal(title,body,btns){
   return new Promise(function(res){
     $('mt').textContent=title;var mb=$('mb');mb.innerHTML='';mb.appendChild(body);
@@ -43,29 +58,31 @@ function setStatus(t){$('st').textContent=t?'· '+t:''}
 function clean(r){return{link:r.link,fecha:r.fecha,area:r.area,desc:r.desc,creado:r.creado||Date.now()}}
 var API='https://script.google.com/macros/s/AKfycbx2jnjZ6_grzguUUxYirr5CMzR42Kz4mryAxku0xvwv8RYUIbx7k0_s7yJ0DGfIYXX7/exec',KEY='';
 var ONLINE=API.indexOf('https://')===0;
-try{KEY=localStorage.getItem('uls_key')||''}catch(e){}
+try{localStorage.removeItem('uls_key')}catch(e){}
 rows=ONLINE?[]:loadLocal();
 setStatus(ONLINE?'conectado a Google Sheets':'modo prueba: guardado en este navegador');
 function askKey(){
   var w=document.createElement('div');w.appendChild(para('Escribe la clave de acceso del equipo de Comunicaciones.'));
-  var i=document.createElement('input');i.type='password';w.appendChild(i);
-  return modal('Clave de acceso',w,[{t:'Cancelar',v:false},{t:'Entrar',c:'p',v:true,chk:function(){if(!i.value.trim()){toast('Escribe la clave.','err');return false}}}]).then(function(ok){
+  var i=document.createElement('input');i.type='password';w.appendChild(i);i.onkeydown=function(e){if(e.key==='Enter'){var b=$('mf').querySelector('.p');if(b)b.click()}};
+  return modal('Clave de acceso',w,[{t:'Cancelar',v:false},{t:'Entrar',c:'p',v:true,chk:function(){if(!i.value.trim()){toast('Escribe la clave para continuar.','warn',null,'Falta la clave');return false}}}]).then(function(ok){
     if(!ok)throw new Error('Se requiere la clave de acceso');
-    KEY=i.value.trim();try{localStorage.setItem('uls_key',KEY)}catch(e){}
+    KEY=i.value.trim();
   });
 }
 function api(method,payload){
   var url=API,opt={method:method};
   if(method==='GET'){url+='?action=list&key='+encodeURIComponent(KEY)}
   else{opt.headers={'Content-Type':'text/plain;charset=utf-8'};opt.body=JSON.stringify(Object.assign({key:KEY},payload))}
-  return fetch(url,opt).then(function(r){return r.json()}).then(function(d){
-    if(d.error==='clave')return askKey().then(function(){return api(method,payload)});
+  busy(1);var pr=fetch(url,opt).then(function(r){return r.json()}).then(function(d){
+    if(d.error==='clave'){if(KEY)toast('Revisa que esté bien escrita e inténtalo de nuevo.','err',null,'Clave incorrecta');KEY='';return askKey().then(function(){return api(method,payload)})}
     if(d.error)throw new Error(d.error);return d;
   });
+  pr.then(function(){busy(-1)},function(){busy(-1)});return pr;
 }
 function refresh(){
   if(!ONLINE)return Promise.resolve();
-  return api('GET').then(function(d){rows=d.rows;render()}).catch(function(e){toast('No se pudo leer la hoja: '+e.message,'err')});
+  if(!rows.length){loading=true;render()}
+  return api('GET').then(function(d){rows=d.rows}).catch(function(e){toast((e&&e.message)||'error de conexión','err',null,'No se pudo leer la hoja')}).then(function(){loading=false;render()});
 }
 function dbSet(id,rec){
   var r=Object.assign({},rec,{id:id}),i=rows.findIndex(function(x){return x.id===id});
@@ -141,7 +158,7 @@ function render(){
   $('k1').textContent=list.length;$('k2').textContent=s.byA.length;$('k3').textContent=s.topA;$('k4').textContent=s.topM;
   bars($('ch-area'),s.byA);bars($('ch-mes'),s.byM,mesLbl);
   var tb=$('tb');tb.innerHTML='';
-  if(!list.length){tb.innerHTML='<tr><td colspan="5" class="empty">No hay publicaciones con estos filtros.</td></tr>';return}
+  if(!list.length){tb.innerHTML=loading?'<tr><td colspan="5"><div class="sk"></div></td></tr><tr><td colspan="5"><div class="sk"></div></td></tr><tr><td colspan="5"><div class="sk"></div></td></tr><tr><td colspan="5"><div class="sk"></div></td></tr>':'<tr><td colspan="5" class="empty">No hay publicaciones con estos filtros.</td></tr>';return}
   list.forEach(function(r){
     var tr=document.createElement('tr'),u=safeUrl(r.link);
     tr.innerHTML='<td>'+fmt(r.fecha)+'</td><td><span class="tag">'+esc(r.area)+'</span></td><td>'+esc(r.desc)+'</td><td>'+(u?'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(r.link)+'</a>':esc(r.link))+'</td><td class="ac"></td>';
@@ -159,9 +176,9 @@ $('add').onclick=function(){
   var area=$('f-area').value==='__otra'?$('f-otra').value.trim():$('f-area').value;
   var err=validate(link,fecha,area,desc);
   if(err){var m={link:'f-link',fecha:'f-fecha',area:$('f-area').value==='__otra'?'f-otra':'f-area',desc:'f-desc'}[err[0]];
-    var el=$(m);el.classList.add('bad');el.focus();setTimeout(function(){el.classList.remove('bad')},2500);toast(err[1],'err');return}
-  dbSet(newId(),{link:link,fecha:fecha,area:area,desc:desc,creado:Date.now()})
-   .then(function(){toast('Publicación agregada al registro.','ok')}).catch(function(e){console.error(e);toast('No se pudo guardar: '+((e&&e.message)||'error de conexión'),'err')});
+    var el=$(m);el.classList.add('bad');el.focus();setTimeout(function(){el.classList.remove('bad')},2500);toast(err[1],'warn',null,'Revisa los datos');return}
+  var tt=toast(ONLINE?'Enviando a tu hoja de Google…':'Guardando en este navegador…','load',null,'Guardando publicación');dbSet(newId(),{link:link,fecha:fecha,area:area,desc:desc,creado:Date.now()})
+   .then(function(){tt.update(ONLINE?'Ya aparece en el registro y en tu hoja de cálculo.':'Ya aparece en el registro.','ok','Publicación agregada')}).catch(function(e){console.error(e);tt.update((e&&e.message)||'error de conexión','err','No se pudo guardar')});
   $('f-link').value='';$('f-desc').value='';$('f-otra').value='';$('f-otra').style.display='none';$('f-area').value='';$('f-link').focus();
 };
 function editRow(r){
@@ -174,37 +191,43 @@ function editRow(r){
   modal('Editar publicación',w,[{t:'Cancelar',v:false},{t:'Guardar cambios',c:'p',v:true,chk:function(){
     out.link=w.querySelector('#e-link').value.trim();out.fecha=w.querySelector('#e-fecha').value;out.desc=w.querySelector('#e-desc').value.trim();
     out.area=ea.value==='__otra'?w.querySelector('#e-otra').value.trim():ea.value;
-    var err=validate(out.link,out.fecha,out.area,out.desc);if(err){toast(err[1],'err');return false}
+    var err=validate(out.link,out.fecha,out.area,out.desc);if(err){toast(err[1],'warn',null,'Revisa los datos');return false}
   }}]).then(function(ok){
     if(!ok)return;
-    dbSet(r.id,Object.assign(clean(r),out)).then(function(){toast('Publicación actualizada.','ok')}).catch(function(e){console.error(e);toast('No se pudo actualizar: '+((e&&e.message)||'error de conexión'),'err')});
+    var tt=toast('Aplicando cambios…','load',null,'Actualizando publicación');dbSet(r.id,Object.assign(clean(r),out)).then(function(){tt.update('Los cambios ya se reflejan en el registro'+(ONLINE?' y en la hoja.':'.'),'ok','Publicación actualizada')}).catch(function(e){console.error(e);tt.update((e&&e.message)||'error de conexión','err','No se pudo actualizar')});
   });
 }
 function delRow(r){
   modal('Eliminar publicación',para('Se eliminará la publicación del '+fmt(r.fecha)+' ('+r.area+'). ¿Deseas continuar?'),[{t:'Cancelar',v:false},{t:'Eliminar',c:'d',v:true}]).then(function(ok){
     if(!ok)return;var rec=clean(r),id=r.id;
-    dbDel(id).then(function(){toast('Publicación eliminada.','info',{t:'Deshacer',fn:function(){dbSet(id,rec).then(function(){toast('Publicación restaurada.','ok')})}})}).catch(function(e){console.error(e);toast('No se pudo eliminar: '+((e&&e.message)||'error de conexión'),'err')});
+    var tt=toast('Quitando del registro…','load',null,'Eliminando publicación');
+    dbDel(id).then(function(){tt.close();toast('Se quitó la del '+fmt(rec.fecha)+'. ¿Fue sin querer?','info',{t:'Deshacer',fn:function(){var t2=toast('Restaurando…','load',null,'Deshaciendo');dbSet(id,rec).then(function(){t2.update('La publicación volvió al registro.','ok','Publicación restaurada')}).catch(function(e){t2.update((e&&e.message)||'error de conexión','err','No se pudo restaurar')})}},'Publicación eliminada')}).catch(function(e){console.error(e);tt.update((e&&e.message)||'error de conexión','err','No se pudo eliminar')});
   });
 }
 ['d1','d2','fa'].forEach(function(i){$(i).onchange=render});
 $('q').oninput=render;
-$('clr').onclick=function(){$('d1').value='';$('d2').value='';$('fa').value='';$('q').value='';render();toast('Filtros limpiados.','info')};
+$('clr').onclick=function(){$('d1').value='';$('d2').value='';$('fa').value='';$('q').value='';render();toast('Ahora ves todas las publicaciones.','info',null,'Filtros limpiados')};
 $('f-fecha').value=today();
 
 /* ---------- descargas ---------- */
+var NOM={pdf:'PDF',doc:'Documento Word',png:'Imagen del dashboard',csv:'Archivo CSV'};
+function gen(t){if(LD)LD.close();LD=toast(t,'load',null,'Preparando descarga')}
 async function save(name,blob){
+  var ext=(name.split('.').pop()||'').toLowerCase(),what=NOM[ext]||'Archivo';
+  if(LD){LD.close();LD=null}
   try{
     var d=window.claude&&claude.use?await claude.use('downloads'):null;
-    if(d){await d.save({filename:name,data:blob});toast('Descarga lista: '+name,'ok');return}
+    if(d){await d.save({filename:name,data:blob});toast('«'+name+'» se guardó en tu carpeta de descargas.','ok',null,what+' descargado');return}
   }catch(e){
-    if(e&&e.code==='declined'){toast('Descarga cancelada.','info');return}
-    toast('No se pudo descargar ('+((e&&e.code)||'error')+').','err');return;
+    if(e&&e.code==='declined'){toast('No se descargó ningún archivo.','info',null,'Descarga cancelada');return}
+    toast('Código: '+((e&&e.code)||'error'),'err',null,'No se pudo descargar');return;
   }
-  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();toast('Descarga iniciada: '+name,'ok');
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  toast('«'+name+'» se está descargando. Revisa tu carpeta de descargas.','ok',null,what+' listo');
 }
 function chooseFormat(opts){return modal('¿En qué formato quieres descargar?',para('Se aplicarán los filtros que tengas activos.'),opts.concat([{t:'Cancelar',v:null}]))}
-function noData(){toast('No hay publicaciones con estos filtros para descargar.','err')}
-function pdfLib(){var J=window.jspdf;if(J&&J.jsPDF&&J.jsPDF.API&&J.jsPDF.API.autoTable)return J;toast('El generador de PDF no cargó. Recarga la página o usa Word.','err');return null}
+function noData(){toast('Cambia los filtros o agrega publicaciones primero.','warn',null,'Nada para descargar')}
+function pdfLib(){var J=window.jspdf;if(J&&J.jsPDF&&J.jsPDF.API&&J.jsPDF.API.autoTable)return J;if(LD){LD.close();LD=null}toast('Recarga la página o usa el formato Word.','err',null,'No cargó el generador de PDF');return null}
 
 $('dl-csv').onclick=function(){
   var list=filtered();if(!list.length)return noData();
@@ -215,7 +238,8 @@ $('dl-csv').onclick=function(){
 $('dl-reg').onclick=async function(){
   var list=filtered();if(!list.length)return noData();
   var f=await chooseFormat([{t:'Documento (Word)',c:'p',v:'doc'},{t:'PDF',c:'o',v:'pdf'}]);
-  if(f==='doc')docWord(list);else if(f==='pdf')pdfReg(list);
+  if(f==='doc'){gen('Armando el documento de Word…');setTimeout(function(){try{docWord(list)}catch(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el Word')}},80)}
+  else if(f==='pdf'){gen('Generando el PDF del registro…');setTimeout(function(){try{pdfReg(list)}catch(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el PDF')}},80)}
 };
 
 function docWord(list){
@@ -302,13 +326,15 @@ async function dashCanvas(list){
 $('dl-dash').onclick=async function(){
   var list=filtered();if(!list.length)return noData();
   var f=await chooseFormat([{t:'PDF',c:'o',v:'pdf'},{t:'Imagen (PNG)',c:'p',v:'png'}]);if(!f)return;
+  gen(f==='pdf'?'Dibujando el dashboard en PDF…':'Dibujando el dashboard…');
   try{
     var cv=await dashCanvas(list),name='dashboard-publicaciones-uls-'+today();
     if(f==='png'){cv.toBlob(function(b){if(b)save(name+'.png',b);else toast('No se pudo generar la imagen.','err')},'image/png');return}
     var J=pdfLib();if(!J)return;var h=cv.height/2;
     var d=new J.jsPDF({unit:'pt',format:[600,h],orientation:h>600?'portrait':'landscape'});
     d.addImage(cv.toDataURL('image/png'),'PNG',0,0,600,h);save(name+'.pdf',d.output('blob'));
-  }catch(e){toast('No se pudo generar el dashboard.','err')}
+  }catch(e){if(LD){LD.close();LD=null}toast('Inténtalo de nuevo.','err',null,'No se pudo generar el dashboard')}
 };
-render();refresh();setInterval(refresh,60000);
+render();if(ONLINE){askKey().then(function(){showLd();return refresh()}).then(hideLd).catch(function(e){hideLd();toast(e.message,'warn',null,'Se necesita la clave')})}
+setInterval(function(){if(ONLINE&&KEY)refresh()},60000);
 })();
